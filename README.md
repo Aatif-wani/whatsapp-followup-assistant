@@ -1,176 +1,156 @@
 # WhatsApp Follow-up Assistant
 
-A Chrome Extension (Manifest V3) that monitors **WhatsApp Web** and helps you never drop a conversation — in either direction:
+**Never leave a conversation hanging.** A Chrome extension (Manifest V3) that watches [WhatsApp Web](https://web.whatsapp.com) and reminds you about the chats that slipped through the cracks, with optional AI-drafted replies.
 
-- **Messages you sent that haven't been replied to** — reminds you to follow up with them.
-- **Messages you received that you haven't replied to yet** — reminds you not to leave people on seen.
+<p align="center">
+  <img src="whatsapp-reply-reminder-SOURCE/screenshots/hero.png" alt="WhatsApp Follow-up Assistant: popup in follow-up mode, popup in reply mode, and the settings page" width="100%" />
+</p>
 
-Optionally, it can also draft an AI-generated reply suggestion for you via the OpenAI API.
+Pick the direction that matters to you in Settings:
 
-> ⚠️ Not affiliated with or endorsed by WhatsApp Inc. / Meta. WhatsApp Web's DOM is unofficial and can change at any time; see [Limitations & Maintenance](#limitations--maintenance) below.
+- **Follow-up mode:** you messaged someone and they went quiet. You get a reminder to nudge them.
+- **Reply mode:** someone messaged you and you haven't answered. You get a reminder so nobody is left on seen.
 
----
-
-## ✨ Features
-
-- **Two-way tracking**
-  - "Waiting on them" — you messaged, they haven't replied.
-  - "Your turn to reply" — they messaged, you haven't replied (so you don't leave someone on seen).
-- **Reply detection** — automatically clears a pending follow-up once the other side responds, in either direction.
-- **Scheduled reminders** — uses `chrome.alarms` to reliably fire reminders even if the service worker has been unloaded in the meantime.
-- **Desktop notifications** — `chrome.notifications` with quick actions ("Snooze 1h", "Mark as replied") right on the notification.
-- **Popup dashboard** — view pending / overdue / replied-today counts and manage each follow-up (snooze, dismiss, mark replied, request an AI suggestion).
-- **Settings page** — configure delay/interval/max-reminders for both directions, notifications, ignored contacts, and OpenAI integration.
-- **AI-generated reply suggestions** — optional OpenAI Chat Completions integration drafts a short, natural reply or follow-up message for a given thread.
-- **Typed, layered architecture** — cleanly separated into `services/`, `hooks/`, `components/`, `types/`, and `utils/`, with the background service worker acting as the single source of business logic.
+> **Not affiliated with or endorsed by WhatsApp Inc. or Meta.** WhatsApp Web's DOM is unofficial and can change without notice. See [Limitations &amp; Maintenance](#limitations--maintenance).
 
 ---
 
-## 🧱 Tech Stack
+## Features
 
-| Layer            | Choice                                  |
-| ---------------- | ---------------------------------------- |
-| Language         | TypeScript (strict mode)                 |
-| UI               | React 18                                 |
-| Bundler          | Vite 5 (multi-entry MV3 build)           |
-| Styling          | Tailwind CSS                             |
-| Persistence      | `chrome.storage.local`                   |
-| Scheduling       | `chrome.alarms`                          |
-| Notifications    | `chrome.notifications`                   |
-| AI suggestions   | OpenAI Chat Completions API              |
-| Lint / Format    | ESLint + Prettier                        |
+- **Two tracking modes:** "waiting on them" (follow-up) or "your turn to reply", switchable any time in Settings.
+- **Automatic reply detection:** a pending reminder clears itself as soon as the other side responds (or you do, in reply mode).
+- **Reliable scheduled reminders:** built on `chrome.alarms`, so they still fire after Chrome unloads the service worker.
+- **Desktop notifications** with quick actions: *Snooze 1h* and *Mark replied*, right from the notification.
+- **Popup dashboard:** pending, overdue and replied-today counts, plus per-chat actions: mark replied, snooze, dismiss.
+- **AI suggestions (optional):** drafts a short, natural reply or follow-up using the OpenAI API. Copy it, or use **Insert into chat** to drop it into the WhatsApp message box without sending it.
+- **Ignored contacts:** exclude chats you never want tracked.
+- **Fully configurable timing:** delay, reminder interval and maximum reminders per message.
 
----
-
-## 📁 Project Structure
-
-```text
-whatsapp-followup-assistant/
-├── popup.html                  # Popup entry HTML (Vite input)
-├── options.html                # Options page entry HTML (Vite input)
-├── src/
-│   ├── manifest.json           # MV3 manifest (copied verbatim into dist/)
-│   ├── background/
-│   │   └── background.ts       # Service worker: message router, alarms, notifications
-│   ├── content/
-│   │   ├── content.ts          # Content script entry point
-│   │   └── whatsapp-observer.ts# MutationObserver-based DOM watcher
-│   ├── popup/
-│   │   ├── main.tsx
-│   │   └── Popup.tsx
-│   ├── options/
-│   │   ├── main.tsx
-│   │   └── Options.tsx
-│   ├── components/             # Presentational React components
-│   ├── hooks/                  # useFollowUps, useSettings, useRuntimeBroadcast
-│   ├── services/               # storage, alarm, notification, openai, followup
-│   ├── types/                  # Shared TypeScript types
-│   ├── utils/                  # constants, date/text/id utils, logger
-│   └── styles/globals.css      # Tailwind entry stylesheet
-├── public/icons/               # Extension icons (16/48/128)
-├── vite.config.ts
-├── tailwind.config.js
-├── tsconfig.json
-├── .eslintrc.cjs
-├── .prettierrc
-└── package.json
-```
-
-### Architecture Notes
-
-- **`services/`** — encapsulates all side-effecting logic (Chrome APIs, fetch calls) behind small, typed classes. Nothing else in the codebase calls `chrome.storage`, `chrome.alarms`, or `chrome.notifications` directly.
-- **`followup.service.ts`** — serves as the single orchestrator for the follow-up lifecycle (`create` → `remind` → `snooze`/`dismiss`/`reply`) across both tracking directions. The background service worker is a thin message router that delegates into this service.
-- **`content/whatsapp-observer.ts`** — isolates all WhatsApp DOM selectors in one file so future WhatsApp markup changes only require updating a single module.
-- **UI (`popup/`, `options/`)** — never interacts with `chrome.storage` directly; all state reads and mutations go through `chrome.runtime.sendMessage` to the background script via the custom hooks in `hooks/`. This preserves a single source of truth and prevents race conditions between multiple open UI surfaces.
+<p align="center">
+  <img src="whatsapp-reply-reminder-SOURCE/screenshots/settings.png" alt="Full settings page" width="560" />
+</p>
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
-### 1. Install dependencies
+The extension source lives in [`whatsapp-reply-reminder-SOURCE/`](./whatsapp-reply-reminder-SOURCE).
+
+**Requirements:** Node.js 18+ and Chrome 109+.
 
 ```bash
+cd whatsapp-reply-reminder-SOURCE
 npm install
-```
-
-### 2. Build the extension
-
-```bash
 npm run build
 ```
 
-This produces a production build in `dist/` containing `manifest.json`, `popup.html`, `options.html`, `background.js`, `content.js`, and hashed asset bundles.
+The build writes the extension to `dist/` (manifest, popup, options page, `background.js`, `content.js` and assets). It runs two Vite builds, one for the main bundle and one for the content script, so use `npm run build` and not a bare `vite build`.
 
-### 3. Load it into Chrome
+### Load it into Chrome
 
 1. Open `chrome://extensions`.
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked**.
-4. Select the `dist/` folder produced by the build.
-5. Open [web.whatsapp.com](https://web.whatsapp.com) and log in — the extension activates automatically.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select the `dist/` folder.
+4. Open [web.whatsapp.com](https://web.whatsapp.com) and log in. The extension starts tracking automatically.
 
-### 4. (Optional) Watch mode during development
-
-```bash
-npm run dev
-```
-
-Rebuilds on file changes. After each rebuild, click the refresh icon on the extension's card in `chrome://extensions` to pick up the new `background.js` / `content.js` (Chrome does not hot-reload MV3 service workers or content scripts).
-
----
-
-## ⚙️ Configuration
-
-Open the extension's **Settings** page (gear icon in the popup, or right-click the toolbar icon → *Options*) to configure:
-
-- **Enable tracking** — master on/off switch.
-- **Desktop notifications** — toggle system notifications.
-- **Follow-up delay** — minutes to wait after sending before considering a message due for a follow-up.
-- **Reminder interval** — minutes between repeated reminders if still unanswered.
-- **Maximum reminders** — cap on repeated notifications per message.
-- **Track incoming replies** — toggle whether the extension also reminds you to reply to messages sent to you.
-- **Incoming reply delay** — minutes to wait after receiving a message before reminding you to reply.
-- **AI suggestions** — enable and provide an OpenAI API key + model to get drafted reply/follow-up messages. The key is stored locally in `chrome.storage.local` and is sent solely to `api.openai.com`.
-- **Ignored contacts** — chat names that should never be tracked.
-
----
-
-## 🧪 Linting & Formatting
+### Development
 
 ```bash
-npm run lint          # ESLint
-npm run lint:fix      # ESLint with autofix
-npm run format        # Prettier write
-npm run format:check  # Prettier check only
-npm run type-check    # tsc --noEmit
+npm run dev          # rebuild on file changes
+npm run type-check   # TypeScript, no emit
 ```
+
+Chrome doesn't hot-reload MV3 service workers or content scripts. After each rebuild, click the refresh icon on the extension's card in `chrome://extensions`, then reload the WhatsApp Web tab.
 
 ---
 
-## 🔐 Privacy & Permissions
+## Configuration
 
-| Permission                           | Why it's needed                                                    |
-| ------------------------------------ | ------------------------------------------------------------------ |
-| `storage`                            | Persist follow-ups and settings locally.                           |
-| `alarms`                             | Schedule reminder checks reliably, independent of tab state.       |
-| `notifications`                      | Show desktop reminders.                                            |
-| `host_permissions: web.whatsapp.com` | Run the content script that reads message text/sender.             |
-| `host_permissions: api.openai.com`   | Send follow-up context to OpenAI when AI suggestions are enabled.  |
+Open **Settings** from the gear icon in the popup, or right-click the toolbar icon and choose *Options*.
 
-No data leaves your machine unless you explicitly enable AI suggestions, in which case only the relevant message text and contact name are sent to OpenAI to draft a reply.
+| Setting                           | What it does                                                                                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **What to remind me about** | Choose follow-up mode (messages you sent) or reply mode (messages you received).                            |
+| **Enable tracking**         | Master on/off switch.                                                                                       |
+| **Desktop notifications**   | Show a system notification when a reminder is due.                                                          |
+| **Follow-up delay**         | Minutes to wait before a message counts as due. Default 60.                                                 |
+| **Reminder interval**       | Minutes between repeat reminders while still unanswered. Default 120.                                       |
+| **Maximum reminders**       | Stop after this many notifications per message. Default 3.                                                  |
+| **AI suggestions**          | Enable drafts and provide your OpenAI API key and model (`gpt-4o-mini`, `gpt-4o` or `gpt-3.5-turbo`). |
+| **Ignored contacts**        | Exact chat names that should never be tracked.                                                              |
+
+---
+
+## How It Works
+
+```
+WhatsApp Web tab                    Extension
+┌──────────────────┐   messages    ┌───────────────────────────┐
+│ content script   │ ────────────► │ background service worker │
+│ (DOM observer)   │               │  • message router         │
+└──────────────────┘               │  • alarms & notifications │
+                                   │  • follow-up service      │
+┌──────────────────┐ ◄──────────── │  • OpenAI service         │
+│ popup / settings │   read/write  └─────────────┬─────────────┘
+│ (React UI)       │                             │
+└──────────────────┘                    chrome.storage.local
+```
+
+1. The **content script** uses a `MutationObserver` to detect new outgoing and incoming messages in the open chat.
+2. The **background service worker** is the single source of truth. It creates follow-ups, schedules `chrome.alarms`, fires notifications and handles every request from the UI.
+3. The **popup and settings page** never touch storage directly. They talk to the background through `chrome.runtime.sendMessage`, so multiple open surfaces can't get out of sync.
+
+### Project structure
+
+```text
+whatsapp-followup-assistant/
+├── README.md
+└── whatsapp-reply-reminder-SOURCE/
+    ├── screenshots/                 # README images (hero.png, settings.png, ...)
+    ├── popup.html · options.html    # Vite entry points
+    ├── public/icons/                # 16 / 48 / 128 px icons
+    └── src/
+        ├── manifest.json            # MV3 manifest, copied into dist/
+        ├── background/              # service worker: router, alarms, notifications
+        ├── content/                 # content script + WhatsApp DOM observer
+        ├── popup/ · options/        # React entry points
+        ├── components/              # presentational React components
+        ├── hooks/                   # useFollowUps, useSettings, useRuntimeBroadcast
+        ├── services/                # storage, alarm, notification, followup, openai
+        ├── types/ · utils/          # shared types, constants, helpers
+        └── styles/globals.css       # Tailwind entry
+```
+
+**Tech stack:** TypeScript (strict) · React 18 · Vite 5 · Tailwind CSS · `chrome.storage` / `alarms` / `notifications` · OpenAI Chat Completions API.
+
+---
+
+## Privacy & Permissions
+
+| Permission                 | Why it's needed                                                   |
+| -------------------------- | ----------------------------------------------------------------- |
+| `storage`                | Save follow-ups and settings locally.                             |
+| `alarms`                 | Schedule reminders reliably, independent of tab state.            |
+| `notifications`          | Show desktop reminders.                                           |
+| Host: `web.whatsapp.com` | Run the content script that reads the chat name and message text. |
+| Host: `api.openai.com`   | Request AI drafts, only when AI suggestions are enabled.          |
+
+- Everything is stored locally in `chrome.storage.local`.
+- Nothing leaves your machine unless you turn on AI suggestions. In that case, only the message text and contact name for the chat you ask about are sent to OpenAI.
+- Your OpenAI API key is stored locally (unencrypted, as with any extension storage) and sent only to `api.openai.com`.
 
 ---
 
 ## Limitations & Maintenance
 
-WhatsApp Web's DOM structure is unofficial, obfuscated, and changes without notice. The selectors in `src/content/whatsapp-observer.ts` target structural and `data-testid`/`aria` attributes where possible to minimize breakage, but WhatsApp updates may still require selector adjustments. If detection stops working:
+WhatsApp Web's markup is unofficial and changes without notice. All selectors live in one place, the `SELECTORS` constant in `src/content/whatsapp-observer.ts`. If detection stops working:
 
-1. Open WhatsApp Web, right-click a chat's header title → *Inspect*.
-2. Compare the current DOM against `SELECTORS` in `whatsapp-observer.ts`.
-3. Update the selector constants accordingly — no other file needs to change.
+1. Open WhatsApp Web, right-click a chat's header title and choose *Inspect*.
+2. Compare the current DOM with `SELECTORS`.
+3. Update the selector constants. No other file needs to change.
 
 ---
 
-## 📄 License
+## License
 
-MIT — do whatever you like with this, at your own risk. This project is provided as-is with no warranty; use of the OpenAI API is subject to OpenAI's own terms and pricing.
+MIT. Provided as-is with no warranty. Use of the OpenAI API is subject to OpenAI's own terms and pricing.
